@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jogo da Velha Cartoon</title>
+
+<style>
+body{
+    margin:0;
+    min-height:100vh;
+    font-family:"Comic Sans MS", Arial;
+    background:linear-gradient(#6ec6ff,#ccefff);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    overflow:hidden;
+}
+
+/* NUVENS */
+.clouds{
+    position:fixed;
+    width:200%;
+    height:100%;
+    background:url("https://i.imgur.com/NM8pG9D.png") repeat-x;
+    animation:clouds 60s linear infinite;
+    opacity:.6;
+    z-index:0;
+}
+@keyframes clouds{
+    from{transform:translateX(0)}
+    to{transform:translateX(-50%)}
+}
+
+/* TELAS */
+.screen{
+    background:#fff;
+    padding:20px;
+    border-radius:25px;
+    box-shadow:0 15px 0 #ddd,0 25px 30px rgba(0,0,0,.3);
+    text-align:center;
+    display:none;
+    z-index:2;
+    width:90%;
+    max-width:420px;
+}
+.active{display:block}
+
+h1{
+    color:#ff9800;
+    text-shadow:2px 2px #000;
+}
+
+/* PLACAR */
+.score{
+    display:flex;
+    justify-content:space-around;
+    font-size:20px;
+    margin:10px 0;
+}
+.score span{
+    padding:5px 15px;
+    border-radius:15px;
+    background:#ffeb3b;
+}
+
+/* TABULEIRO */
+.board{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:10px;
+}
+.cell{
+    aspect-ratio:1;
+    background:#ffeb3b;
+    border-radius:20px;
+    box-shadow:inset 0 -8px #fbc02d;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:clamp(50px,12vw,70px);
+    cursor:pointer;
+    transition:.2s;
+}
+.cell:hover{transform:scale(1.05)}
+.cell.x{color:#2ecc71;animation:pop .3s}
+.cell.o{color:#e74c3c;animation:pop .3s}
+
+@keyframes pop{
+    0%{transform:scale(0)}
+    80%{transform:scale(1.2)}
+    100%{transform:scale(1)}
+}
+
+/* MENSAGEM */
+.message{
+    font-size:24px;
+    color:#ff5722;
+    display:none;
+    animation:bounce 1s infinite;
+    margin:10px 0;
+}
+@keyframes bounce{
+    0%,100%{transform:translateY(0)}
+    50%{transform:translateY(-10px)}
+}
+
+/* BOTÃO */
+button{
+    margin-top:10px;
+    padding:12px;
+    width:100%;
+    font-size:18px;
+    border:none;
+    border-radius:20px;
+    background:#03a9f4;
+    color:#fff;
+    cursor:pointer;
+    box-shadow:0 6px #0288d1;
+}
+button:active{
+    box-shadow:0 2px #0288d1;
+    transform:translateY(4px);
+}
+
+/* CONFETE */
+.confetti{
+    position:fixed;
+    width:10px;
+    height:10px;
+    animation:fall 3s linear forwards;
+    z-index:999;
+}
+@keyframes fall{
+    to{transform:translateY(100vh) rotate(360deg);opacity:0}
+}
+</style>
+</head>
+
+<body>
+
+<div class="clouds"></div>
+
+<!-- TELA INICIAL -->
+<div class="screen active" id="start">
+    <h1>🎮 Jogo da Velha</h1>
+    <p>Cartoon Edition</p>
+    <button onclick="startGame()">Iniciar Jogo</button>
+</div>
+
+<!-- TELA DO JOGO -->
+<div class="screen" id="game">
+    <h1>Jogo da Velha</h1>
+
+    <div class="score">
+        <span>🟢 X: <b id="scoreX">0</b></span>
+        <span>🔴 O: <b id="scoreO">0</b></span>
+    </div>
+
+    <div class="board" id="board"></div>
+    <div class="message" id="msg">🎉 PARABÉNS! 🎉</div>
+
+    <button onclick="resetGame()">Reiniciar</button>
+</div>
+
+<!-- SONS -->
+<audio id="clickSound" src="https://assets.mixkit.co/sfx/preview/mixkit-game-click-1114.mp3"></audio>
+<audio id="winSound" src="https://assets.mixkit.co/sfx/preview/mixkit-game-level-completed-2059.mp3"></audio>
+<audio id="drawSound" src="https://assets.mixkit.co/sfx/preview/mixkit-arcade-retro-game-over-213.mp3"></audio>
+
+<script>
+const start=document.getElementById("start");
+const game=document.getElementById("game");
+const board=document.getElementById("board");
+const msg=document.getElementById("msg");
+const scoreX=document.getElementById("scoreX");
+const scoreO=document.getElementById("scoreO");
+
+const clickSound=document.getElementById("clickSound");
+const winSound=document.getElementById("winSound");
+const drawSound=document.getElementById("drawSound");
+
+let cells,player="X",playing=true;
+let placarX=0,placarO=0;
+
+function startGame(){
+    start.classList.remove("active");
+    game.classList.add("active");
+    resetBoard();
+}
+
+function resetBoard(){
+    cells=Array(9).fill("");
+    board.innerHTML="";
+    msg.style.display="none";
+    playing=true;
+    for(let i=0;i<9;i++){
+        const c=document.createElement("div");
+        c.className="cell";
+        c.onclick=()=>play(i,c);
+        board.appendChild(c);
+    }
+}
+
+function play(i,cell){
+    if(!playing||cells[i])return;
+    clickSound.play();
+    move(i,cell,"X");
+
+    if(checkEnd())return;
+
+    setTimeout(cpuMove,400);
+}
+
+function cpuMove(){
+    let empty=cells.map((v,i)=>v==""?i:null).filter(v=>v!==null);
+    if(!empty.length)return;
+    let i=empty[Math.floor(Math.random()*empty.length)];
+    move(i,board.children[i],"O");
+    checkEnd();
+}
+
+function move(i,cell,p){
+    cells[i]=p;
+    cell.textContent=p;
+    cell.classList.add(p==="X"?"x":"o");
+}
+
+function checkEnd(){
+    const win=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    for(let [a,b,c] of win){
+        if(cells[a]&&cells[a]===cells[b]&&cells[a]===cells[c]){
+            victory(cells[a]);
+            return true;
+        }
+    }
+    if(!cells.includes("")){
+        msg.textContent="😅 Empate!";
+        msg.style.display="block";
+        drawSound.play();
+        playing=false;
+        return true;
+    }
+    return false;
+}
+
+function victory(p){
+    msg.textContent="🎉 PARABÉNS! 🎉";
+    msg.style.display="block";
+    winSound.play();
+    confetti();
+    playing=false;
+    if(p==="X")scoreX.textContent=++placarX;
+    else scoreO.textContent=++placarO;
+}
+
+function resetGame(){
+    resetBoard();
+}
+
+function confetti(){
+    for(let i=0;i<100;i++){
+        const c=document.createElement("div");
+        c.className="confetti";
+        c.style.left=Math.random()*100+"vw";
+        c.style.background=`hsl(${Math.random()*360},100%,50%)`;
+        document.body.appendChild(c);
+        setTimeout(()=>c.remove(),3000);
+    }
+}
+</script>
+
+</body>
+</html>
